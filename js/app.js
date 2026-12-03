@@ -1,18 +1,18 @@
 /**
- * Bingo Caótico — UI, Firebase Realtime Database e cartas de poder.
+ * Bingo Caótico — UI, Supabase Realtime e cartas de poder.
  */
 
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.14.1/firebase-app.js";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import {
-  getDatabase,
-  ref,
-  set,
-  update,
-  onValue,
-  get,
-} from "https://www.gstatic.com/firebasejs/10.14.1/firebase-database.js";
-
-import { firebaseConfig, STORAGE_PREFIX, AUTO_DRAW_MS, POWER_LABELS, POWER_DESCRIPTIONS, POWER_DURATIONS, POWER_CARD_TYPES } from "./config.js";
+  supabaseUrl,
+  supabasePublishableKey,
+  STORAGE_PREFIX,
+  AUTO_DRAW_MS,
+  POWER_LABELS,
+  POWER_DESCRIPTIONS,
+  POWER_DURATIONS,
+  POWER_CARD_TYPES,
+} from "./config.js";
 
 import {
   generateCard,
@@ -31,9 +31,8 @@ import {
   FREE,
 } from "./game-logic.js";
 
-// ---------- Firebase ----------
-const app = initializeApp(firebaseConfig);
-const db = getDatabase(app);
+// ---------- Supabase ----------
+const supabase = createClient(supabaseUrl, supabasePublishableKey);
 
 // ---------- Estado local ----------
 /** @type {string|null} */
@@ -56,7 +55,8 @@ let drawnSet = new Set();
 let drawnList = [];
 
 let autoDrawTimer = null;
-let unsubRoom = null;
+/** @type {import('@supabase/supabase-js').RealtimeChannel|null} */
+let roomChannel = null;
 let effectTickTimer = null;
 let pendingAttackCard = null;
 
@@ -78,7 +78,6 @@ const btnSortear = document.getElementById("btn-sortear");
 const toggleAuto = document.getElementById("toggle-auto");
 const listaJogadores = document.getElementById("lista-jogadores");
 const cartelaGrid = document.getElementById("cartela-grid");
-const cartelaWrapper = document.getElementById("cartela-wrapper");
 const overlayGelo = document.getElementById("overlay-gelo");
 const avisoPoder = document.getElementById("aviso-poder");
 const btnBingo = document.getElementById("btn-bingo");
@@ -128,12 +127,91 @@ function normalizeSala(code) {
   return code.trim().toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-function salaRef(code) {
-  return ref(db, `salas/${code}`);
+function supabaseConfigurado() {
+  return (
+    supabaseUrl &&
+    supabasePublishableKey &&
+    !supabaseUrl.includes("SEU_PROJETO") &&
+    !supabasePublishableKey.startsWith("SUA_")
+  );
 }
 
-function playerRef(code, id) {
-  return ref(db, `salas/${code}/players/${id}`);
+/** Converte linhas da tabela em mapa no formato legado (Firebase). */
+function playersToMap(rows) {
+  /** @type {Record<string, object>} */
+  const map = {};
+  for (const row of rows || []) {
+    map[row.player_id] = {
+      name: row.name,
+      faltam: row.faltam,
+      powerCards: row.power_cards || [],
+      effects: row.effects || {},
+      alert: row.alert || null,
+    };
+  }
+  return map;
+}
+
+/** Monta estado da sala no formato usado pela UI. */
+function mergeRoomState(room, playerRows) {
+  if (!room) return null;
+  const drawn = Array.isArray(room.drawn_numbers) ? room.drawn_numbers : [];
+  return {
+    hostId: room.host_id,
+    autoDraw: room.auto_draw,
+    drawnNumbers: Object.fromEntries(drawn.map((n) => [String(n), true])),
+    winner: room.winner,
+    players: playersToMap(playerRows),
+  };
+}
+
+async function fetchSalaCompleta(code) {
+  const [{ data: room, error: roomErr }, { data: players, error: plErr }] =
+    await Promise.all([
+      supabase.from("bingo_rooms").select("*").eq("code", code).maybeSingle(),
+      supabase.from("bingo_players").select("*").eq("room_code", code),
+    ]);
+  if (roomErr) throw roomErr;
+  if (plErr) throw plErr;
+  return { room, players: players || [] };
+}
+
+function applySalaData(data) {
+  if (!data) return;
+
+  isHost = data.hostId === playerId;
+  hostControls.hidden = !isHost;
+  labelHost.textContent = isHost ? "Você é o host" : "Host na sala";
+
+  drawnList = data.drawnNumbers
+    ? Object.keys(data.drawnNumbers)
+        .map(Number)
+        .filter((n) => !Number.isNaN(n))
+        .sort((a, b) => a - b)
+    : [];
+  drawnSet = new Set(drawnList.map(String));
+
+  renderBolSorteados();
+  renderListaJogadores(data.players || {});
+  const me = data.players?.[playerId];
+  if (me?.powerCards) {
+    powerCards = me.powerCards;
+    renderPoderes();
+  }
+  aplicarEfeitosRemotos(me);
+
+  if (data.winner) {
+    tituloVitoria.textContent = "BINGO!";
+    textoVitoria.textContent =
+      data.winner.playerId === playerId
+        ? "Você venceu! 🎉"
+        : `${data.winner.name} venceu!`;
+    if (!modalVitoria.open) modalVitoria.showModal();
+  }
+
+  toggleAuto.checked = !!data.autoDraw;
+  gerenciarAutoDraw(data.autoDraw);
+  syncFaltam();
 }
 
 // ---------- Lobby ----------
@@ -142,18 +220,9 @@ function showErro(msg) {
   lobbyErro.hidden = !msg;
 }
 
-function firebaseConfigurado() {
-  return (
-    firebaseConfig.apiKey &&
-    firebaseConfig.apiKey !== "SUA_API_KEY" &&
-    firebaseConfig.databaseURL &&
-    !firebaseConfig.databaseURL.includes("SEU_PROJETO")
-  );
-}
-
 async function criarSala() {
-  if (!firebaseConfigurado()) {
-    showErro("Configure js/config.js com suas credenciais Firebase.");
+  if (!supabaseConfigurado()) {
+    showErro("Configure js/config.js com URL e chave do Supabase.");
     return;
   }
   const nome = inputNome.value.trim();
@@ -167,8 +236,8 @@ async function criarSala() {
   playerName = nome;
   roomCode = sala;
 
-  const snap = await get(salaRef(sala));
-  if (snap.exists()) {
+  const { room: existente } = await fetchSalaCompleta(sala);
+  if (existente) {
     showErro("Esta sala já existe. Use Entrar na Sala ou outro código.");
     return;
   }
@@ -186,26 +255,38 @@ async function criarSala() {
   powerCards = randomStartingPowerCards(POWER_CARD_TYPES);
   isHost = true;
 
-  await set(salaRef(sala), {
-    hostId: playerId,
-    autoDraw: false,
-    drawnNumbers: {},
+  const { error: errRoom } = await supabase.from("bingo_rooms").insert({
+    code: sala,
+    host_id: playerId,
+    auto_draw: false,
+    drawn_numbers: [],
     winner: null,
-    players: {
-      [playerId]: {
-        name: nome,
-        faltam: minNumbersToWin(card, marks, drawnSet),
-        powerCards,
-      },
-    },
   });
+  if (errRoom) {
+    showErro(errRoom.message);
+    return;
+  }
+
+  const { error: errPl } = await supabase.from("bingo_players").insert({
+    room_code: sala,
+    player_id: playerId,
+    name: nome,
+    faltam: minNumbersToWin(card, marks, drawnSet),
+    power_cards: powerCards,
+    effects: {},
+    alert: null,
+  });
+  if (errPl) {
+    showErro(errPl.message);
+    return;
+  }
 
   entrarTelaJogo();
 }
 
 async function entrarSala() {
-  if (!firebaseConfigurado()) {
-    showErro("Configure js/config.js com suas credenciais Firebase.");
+  if (!supabaseConfigurado()) {
+    showErro("Configure js/config.js com URL e chave do Supabase.");
     return;
   }
   const nome = inputNome.value.trim();
@@ -219,14 +300,13 @@ async function entrarSala() {
   playerName = nome;
   roomCode = sala;
 
-  const snap = await get(salaRef(sala));
-  if (!snap.exists()) {
+  const { room, players } = await fetchSalaCompleta(sala);
+  if (!room) {
     showErro("Sala não encontrada. Peça o código ao host ou crie uma.");
     return;
   }
 
-  const data = snap.val();
-  isHost = data.hostId === playerId;
+  isHost = room.host_id === playerId;
 
   const local = loadLocalState(sala, playerId);
   if (local?.card) {
@@ -238,27 +318,31 @@ async function entrarSala() {
     saveLocalState();
   }
 
-  const existing = data.players?.[playerId];
+  const existing = players.find((p) => p.player_id === playerId);
   if (existing) {
-    powerCards = existing.powerCards || randomStartingPowerCards(POWER_CARD_TYPES);
-    if (!existing.powerCards) {
-      await update(playerRef(sala, playerId), {
+    powerCards =
+      existing.power_cards?.length > 0
+        ? existing.power_cards
+        : randomStartingPowerCards(POWER_CARD_TYPES);
+    await supabase
+      .from("bingo_players")
+      .update({
         name: nome,
-        powerCards,
-        faltam: minNumbersToWin(card, marks, drawnSet),
-      });
-    } else {
-      await update(playerRef(sala, playerId), {
-        name: nome,
-        faltam: minNumbersToWin(card, marks, drawnSet),
-      });
-    }
+        faltam: minNumbersToWin(card, marks, new Set(room.drawn_numbers?.map(String) || [])),
+        power_cards: existing.power_cards?.length ? existing.power_cards : powerCards,
+      })
+      .eq("room_code", sala)
+      .eq("player_id", playerId);
   } else {
     powerCards = randomStartingPowerCards(POWER_CARD_TYPES);
-    await update(playerRef(sala, playerId), {
+    await supabase.from("bingo_players").insert({
+      room_code: sala,
+      player_id: playerId,
       name: nome,
-      faltam: minNumbersToWin(card, marks, drawnSet),
-      powerCards,
+      faltam: minNumbersToWin(card, marks, new Set(room.drawn_numbers?.map(String) || [])),
+      power_cards: powerCards,
+      effects: {},
+      alert: null,
     });
   }
 
@@ -283,50 +367,44 @@ function entrarTelaJogo() {
 btnCriar.addEventListener("click", () => criarSala());
 btnEntrar.addEventListener("click", () => entrarSala());
 
-// ---------- Sincronização da sala ----------
+// ---------- Sincronização da sala (Realtime) ----------
+async function recarregarSala() {
+  if (!roomCode) return;
+  const { room, players } = await fetchSalaCompleta(roomCode);
+  applySalaData(mergeRoomState(room, players));
+}
+
 function escutarSala() {
-  if (unsubRoom) unsubRoom();
-  const r = salaRef(roomCode);
+  if (roomChannel) {
+    supabase.removeChannel(roomChannel);
+    roomChannel = null;
+  }
 
-  unsubRoom = onValue(r, (snap) => {
-    if (!snap.exists()) return;
-    const data = snap.val();
+  roomChannel = supabase
+    .channel(`bingo:${roomCode}`)
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "bingo_rooms",
+        filter: `code=eq.${roomCode}`,
+      },
+      () => recarregarSala()
+    )
+    .on(
+      "postgres_changes",
+      {
+        event: "*",
+        schema: "public",
+        table: "bingo_players",
+        filter: `room_code=eq.${roomCode}`,
+      },
+      () => recarregarSala()
+    )
+    .subscribe();
 
-    isHost = data.hostId === playerId;
-    hostControls.hidden = !isHost;
-    labelHost.textContent = isHost ? "Você é o host" : "Host na sala";
-
-    drawnList = data.drawnNumbers
-      ? Object.keys(data.drawnNumbers)
-          .map(Number)
-          .filter((n) => !Number.isNaN(n))
-          .sort((a, b) => a - b)
-      : [];
-    drawnSet = new Set(drawnList.map(String));
-
-    renderBolSorteados();
-    renderListaJogadores(data.players || {});
-    const me = data.players?.[playerId];
-    if (me?.powerCards) {
-      powerCards = me.powerCards;
-      renderPoderes();
-    }
-    aplicarEfeitosRemotos(me);
-
-    if (data.winner) {
-      tituloVitoria.textContent = "BINGO!";
-      textoVitoria.textContent =
-        data.winner.playerId === playerId
-          ? "Você venceu! 🎉"
-          : `${data.winner.name} venceu!`;
-      if (!modalVitoria.open) modalVitoria.showModal();
-    }
-
-    toggleAuto.checked = !!data.autoDraw;
-    gerenciarAutoDraw(data.autoDraw);
-
-    syncFaltam();
-  });
+  recarregarSala();
 }
 
 function renderBolSorteados() {
@@ -378,7 +456,11 @@ function renderListaJogadores(players) {
 async function syncFaltam() {
   if (!roomCode || !playerId || !card) return;
   const f = minNumbersToWin(card, marks, drawnSet);
-  await update(playerRef(roomCode, playerId), { faltam: f });
+  await supabase
+    .from("bingo_players")
+    .update({ faltam: f })
+    .eq("room_code", roomCode)
+    .eq("player_id", playerId);
 }
 
 // ---------- Cartela ----------
@@ -432,19 +514,26 @@ toggleAuto.addEventListener("change", async () => {
     toggleAuto.checked = false;
     return;
   }
-  await update(salaRef(roomCode), { autoDraw: toggleAuto.checked });
+  await supabase
+    .from("bingo_rooms")
+    .update({ auto_draw: toggleAuto.checked })
+    .eq("code", roomCode);
 });
 
 async function sortearUm() {
   if (!isHost || !roomCode) return;
-  const salaSnap = await get(salaRef(roomCode));
-  const drawn = salaSnap.val()?.drawnNumbers || {};
-  const list = Object.keys(drawn).map(Number);
+  const { data: room } = await supabase
+    .from("bingo_rooms")
+    .select("drawn_numbers")
+    .eq("code", roomCode)
+    .single();
+  const list = Array.isArray(room?.drawn_numbers) ? room.drawn_numbers : [];
   const next = drawNextNumber(list);
   if (next === null) return;
-  await update(salaRef(roomCode), {
-    [`drawnNumbers/${next}`]: true,
-  });
+  await supabase
+    .from("bingo_rooms")
+    .update({ drawn_numbers: [...list, next] })
+    .eq("code", roomCode);
 }
 
 function gerenciarAutoDraw(ativo) {
@@ -470,9 +559,12 @@ btnBingo.addEventListener("click", async () => {
     avisoRapido("Ainda não há linha completa válida!", 2500);
     return;
   }
-  await update(salaRef(roomCode), {
-    winner: { playerId, name: playerName, at: Date.now() },
-  });
+  await supabase
+    .from("bingo_rooms")
+    .update({
+      winner: { playerId, name: playerName, at: Date.now() },
+    })
+    .eq("code", roomCode);
 });
 
 // ---------- Poderes ----------
@@ -486,10 +578,6 @@ function renderPoderes() {
     btn.addEventListener("click", () => usarPoder(tipo, index));
     painelPoderes.appendChild(btn);
   });
-}
-
-function isAttackCard(tipo) {
-  return tipo !== "ima-dourado";
 }
 
 async function usarPoder(tipo, index) {
@@ -514,19 +602,21 @@ async function usarPoder(tipo, index) {
   modalAlvoCarta.textContent = POWER_LABELS[tipo];
   listaAlvos.innerHTML = "";
 
-  const snap = await get(salaRef(roomCode));
-  const players = snap.val()?.players || {};
+  const { data: players } = await supabase
+    .from("bingo_players")
+    .select("player_id, name")
+    .eq("room_code", roomCode);
 
-  for (const [id, p] of Object.entries(players)) {
-    if (id === playerId) continue;
+  for (const p of players || []) {
+    if (p.player_id === playerId) continue;
     const li = document.createElement("li");
     const b = document.createElement("button");
     b.type = "button";
     b.className = "btn secondary";
-    b.textContent = p.name || id;
+    b.textContent = p.name || p.player_id;
     b.addEventListener("click", () => {
       modalAlvo.close();
-      aplicarAtaque(id, p.name, pendingAttackCard.tipo, pendingAttackCard.index);
+      aplicarAtaque(p.player_id, p.name, pendingAttackCard.tipo, pendingAttackCard.index);
       pendingAttackCard = null;
     });
     li.appendChild(b);
@@ -559,14 +649,27 @@ async function aplicarAtaque(targetId, targetName, tipo, cardIndex) {
         : randomSmokeCellKeysGeneric(5);
   }
 
-  await update(playerRef(roomCode, targetId), {
-    [`effects/${tipo}`]: effectPayload,
-    alert: {
-      from: playerName,
-      card: POWER_LABELS[tipo],
-      expiraEm: now + 4000,
-    },
-  });
+  const { data: alvoRow } = await supabase
+    .from("bingo_players")
+    .select("effects")
+    .eq("room_code", roomCode)
+    .eq("player_id", targetId)
+    .single();
+
+  const effects = { ...(alvoRow?.effects || {}), [tipo]: effectPayload };
+
+  await supabase
+    .from("bingo_players")
+    .update({
+      effects,
+      alert: {
+        from: playerName,
+        card: POWER_LABELS[tipo],
+        expiraEm: now + 4000,
+      },
+    })
+    .eq("room_code", roomCode)
+    .eq("player_id", targetId);
 
   await consumirCarta(cardIndex);
   avisoRapido(`Você lançou ${POWER_LABELS[tipo]} em ${targetName}!`, 2500);
@@ -574,7 +677,11 @@ async function aplicarAtaque(targetId, targetName, tipo, cardIndex) {
 
 async function consumirCarta(index) {
   powerCards = powerCards.filter((_, i) => i !== index);
-  await update(playerRef(roomCode, playerId), { powerCards });
+  await supabase
+    .from("bingo_players")
+    .update({ power_cards: powerCards })
+    .eq("room_code", roomCode)
+    .eq("player_id", playerId);
   renderPoderes();
 }
 
@@ -592,7 +699,6 @@ function aplicarEfeitosRemotos(me) {
   const effects = me.effects || {};
   const now = Date.now();
 
-  // Alerta na tela do alvo
   if (me.alert && me.alert.expiraEm > now) {
     avisoPoder.hidden = false;
     avisoPoder.textContent = `${me.alert.from} usou ${me.alert.card} contra você!`;
@@ -600,11 +706,9 @@ function aplicarEfeitosRemotos(me) {
     avisoPoder.hidden = true;
   }
 
-  // Gelo
   const gelo = effects["congelar-mouse"];
   overlayGelo.hidden = !(gelo && gelo.expiraEm > now);
 
-  // Terremoto
   const terr = effects.terremoto;
   if (terr && terr.expiraEm > now && Array.isArray(terr.ordem)) {
     cartelaGrid.classList.add("terremoto");
@@ -614,7 +718,6 @@ function aplicarEfeitosRemotos(me) {
     limparOrdemTerremoto();
   }
 
-  // Fumaça
   const fum = effects["cortina-fumaca"];
   if (fum && fum.expiraEm > now && fum.cells) {
     aplicarFumaca(fum.cells);
@@ -681,27 +784,38 @@ function iniciarTickerEfeitos() {
 
 async function limparEfeitosExpirados() {
   if (!roomCode || !playerId) return;
-  const snap = await get(playerRef(roomCode, playerId));
-  const me = snap.val();
+  const { data: me } = await supabase
+    .from("bingo_players")
+    .select("effects, alert")
+    .eq("room_code", roomCode)
+    .eq("player_id", playerId)
+    .maybeSingle();
+
   if (!me?.effects) return;
 
   const now = Date.now();
-  /** @type {Record<string, null>} */
-  const patches = {};
+  const effects = { ...(me.effects || {}) };
   let changed = false;
 
-  for (const [tipo, eff] of Object.entries(me.effects)) {
+  for (const [tipo, eff] of Object.entries(effects)) {
     if (eff?.expiraEm && eff.expiraEm <= now) {
-      patches[`effects/${tipo}`] = null;
+      delete effects[tipo];
       changed = true;
     }
   }
-  if (me.alert?.expiraEm && me.alert.expiraEm <= now) {
-    patches.alert = null;
+
+  /** @type {object|null|undefined} */
+  let alert = me.alert;
+  if (alert?.expiraEm && alert.expiraEm <= now) {
+    alert = null;
     changed = true;
   }
 
   if (changed) {
-    await update(playerRef(roomCode, playerId), patches);
+    await supabase
+      .from("bingo_players")
+      .update({ effects, alert })
+      .eq("room_code", roomCode)
+      .eq("player_id", playerId);
   }
 }

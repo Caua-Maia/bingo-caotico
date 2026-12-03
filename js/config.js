@@ -1,30 +1,13 @@
 /**
- * Configuração do Firebase Realtime Database.
- * Substitua os valores abaixo pelos do seu projeto em:
- * https://console.firebase.google.com → Configurações do projeto → Seus apps (Web)
- *
- * No Realtime Database, use regras de teste ou algo como:
- * {
- *   "rules": {
- *     "salas": {
- *       "$codigo": {
- *         ".read": true,
- *         ".write": true
- *       }
- *     }
- *   }
- * }
+ * Supabase (Realtime + Postgres) — credenciais do projeto web.
+ * Dashboard: https://supabase.com/dashboard/project/_/settings/api
  */
 
-export const firebaseConfig = {
-  apiKey: "SUA_API_KEY",
-  authDomain: "SEU_PROJETO.firebaseapp.com",
-  databaseURL: "https://SEU_PROJETO-default-rtdb.firebaseio.com",
-  projectId: "SEU_PROJETO",
-  storageBucket: "SEU_PROJETO.appspot.com",
-  messagingSenderId: "000000000000",
-  appId: "1:000000000000:web:xxxxxxxxxxxxxxxx",
-};
+export const supabaseUrl = "https://sncenrdjoxbbzvlxyrcj.supabase.co";
+
+/** Chave publicável (segura no front); não use service_role aqui. */
+export const supabasePublishableKey =
+  "sb_publishable_WAuJs9Wz4KEGVGw0BWARag_QLIZnMtW";
 
 /** Prefixo das chaves no localStorage (cartela + marcações). */
 export const STORAGE_PREFIX = "bingo-caotico";
