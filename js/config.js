@@ -5,9 +5,12 @@
 
 export const supabaseUrl = "https://sncenrdjoxbbzvlxyrcj.supabase.co";
 
-/** Chave publicável (segura no front); não use service_role aqui. */
-export const supabasePublishableKey =
-  "sb_publishable_WAuJs9Wz4KEGVGw0BWARag_QLIZnMtW";
+/**
+ * Chave anon (JWT) — padrão para supabase-js no navegador.
+ * A chave sb_publishable_* ainda não é aceita por todas as APIs; use esta.
+ */
+export const supabaseAnonKey =
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNuY2VucmRqb3hiYnp2bHh5cmNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5NDQ4NjEsImV4cCI6MjEwNzUyMDg2MX0.K1sYHW0yhqemlCnf_QcmjIlWSiN9bTCRVT6WfCMLuqQ";
 
 /** Prefixo das chaves no localStorage (cartela + marcações). */
 export const STORAGE_PREFIX = "bingo-caotico";

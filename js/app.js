@@ -2,10 +2,10 @@
  * Bingo Caótico — UI, Supabase Realtime e cartas de poder.
  */
 
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
+import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm";
 import {
   supabaseUrl,
-  supabasePublishableKey,
+  supabaseAnonKey,
   STORAGE_PREFIX,
   AUTO_DRAW_MS,
   POWER_LABELS,
@@ -32,7 +32,7 @@ import {
 } from "./game-logic.js";
 
 // ---------- Supabase ----------
-const supabase = createClient(supabaseUrl, supabasePublishableKey);
+const supabase = createClient(supabaseUrl, supabaseAnonKey);
 
 // ---------- Estado local ----------
 /** @type {string|null} */
@@ -128,12 +128,7 @@ function normalizeSala(code) {
 }
 
 function supabaseConfigurado() {
-  return (
-    supabaseUrl &&
-    supabasePublishableKey &&
-    !supabaseUrl.includes("SEU_PROJETO") &&
-    !supabasePublishableKey.startsWith("SUA_")
-  );
+  return Boolean(supabaseUrl && supabaseAnonKey && supabaseAnonKey.length > 20);
 }
 
 /** Converte linhas da tabela em mapa no formato legado (Firebase). */
