@@ -1,0 +1,494 @@
+/* ===== Base ===== */
+:root {
+  --bg: #0f1419;
+  --surface: #1a2332;
+  --surface-2: #243044;
+  --text: #e8eef5;
+  --muted: #8b9cb3;
+  --accent: #5cdb95;
+  --accent-dim: #3da86f;
+  --warn: #ffc857;
+  --danger: #ff6b6b;
+  --bingo: #ffd166;
+  --radius: 12px;
+  --font: "Segoe UI", system-ui, sans-serif;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+  min-height: 100vh;
+  font-family: var(--font);
+  background: radial-gradient(ellipse at top, #1e2a3a 0%, var(--bg) 60%);
+  color: var(--text);
+}
+
+.screen {
+  display: none;
+  padding: 1.5rem;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.screen.active {
+  display: block;
+}
+
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+}
+
+.hero {
+  text-align: center;
+  margin-bottom: 2rem;
+}
+
+.hero h1 {
+  font-size: clamp(2rem, 5vw, 3rem);
+  margin: 0.5rem 0;
+  background: linear-gradient(90deg, var(--accent), var(--warn));
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.tagline {
+  color: var(--muted);
+}
+
+.card {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  box-shadow: 0 8px 32px rgba(0, 0, 0, 0.35);
+}
+
+.lobby-card {
+  max-width: 420px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+}
+
+.lobby-card label {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  font-size: 0.9rem;
+}
+
+input[type="text"] {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--surface-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text);
+  font-size: 1rem;
+}
+
+.lobby-actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.btn {
+  padding: 0.65rem 1.25rem;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 0.95rem;
+  transition: transform 0.12s, filter 0.12s;
+}
+
+.btn:hover {
+  filter: brightness(1.08);
+}
+
+.btn:active {
+  transform: scale(0.98);
+}
+
+.btn.primary {
+  background: var(--accent);
+  color: #0a1f14;
+}
+
+.btn.secondary {
+  background: var(--surface-2);
+  color: var(--text);
+}
+
+.btn.bingo {
+  background: linear-gradient(135deg, var(--bingo), #f4a261);
+  color: #2d1f00;
+  font-size: 1.2rem;
+  padding: 0.85rem 2rem;
+}
+
+.erro {
+  color: var(--danger);
+  margin: 0;
+}
+
+.hint {
+  font-size: 0.8rem;
+  color: var(--muted);
+  margin: 0;
+}
+
+/* ===== Jogo — top bar ===== */
+.top-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1rem;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 1.5rem;
+  padding: 1rem;
+  background: var(--surface);
+  border-radius: var(--radius);
+}
+
+.badge {
+  font-size: 0.95rem;
+}
+
+.muted {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.sorteio-panel {
+  flex: 1;
+  min-width: 200px;
+}
+
+.ultimo-numero strong {
+  font-size: 1.5rem;
+  color: var(--warn);
+}
+
+.bolas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+  max-height: 4.5rem;
+  overflow-y: auto;
+}
+
+.bola {
+  width: 2rem;
+  height: 2rem;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border-radius: 50%;
+  font-size: 0.75rem;
+  font-weight: 700;
+}
+
+.bola:last-child {
+  outline: 2px solid var(--warn);
+}
+
+.host-controls {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+.toggle {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+  cursor: pointer;
+}
+
+/* ===== Layout ===== */
+.layout-jogo {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1.5rem;
+}
+
+@media (max-width: 768px) {
+  .layout-jogo {
+    grid-template-columns: 1fr;
+  }
+}
+
+.sidebar {
+  background: var(--surface);
+  border-radius: var(--radius);
+  padding: 1rem;
+}
+
+.sidebar h2 {
+  margin-top: 0;
+  font-size: 1.1rem;
+}
+
+.lista-jogadores {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+
+.lista-jogadores li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--surface-2);
+  gap: 0.5rem;
+}
+
+.lista-jogadores li.eu {
+  color: var(--accent);
+}
+
+.badge-por-uma {
+  background: var(--danger);
+  color: #fff;
+  font-size: 0.65rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-weight: 800;
+  animation: pulse-por-uma 1s ease infinite;
+}
+
+@keyframes pulse-por-uma {
+  50% {
+    opacity: 0.75;
+    transform: scale(1.05);
+  }
+}
+
+.faltam {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+/* ===== Cartela 5×5 ===== */
+.area-cartela {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 1rem;
+}
+
+.cartela-wrapper {
+  position: relative;
+  width: min(100%, 380px);
+}
+
+.cartela {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+  padding: 10px;
+  background: var(--surface);
+  border-radius: var(--radius);
+  position: relative;
+}
+
+/* Terremoto: ordem visual embaralhada via order CSS */
+.cartela.terremoto .cell {
+  transition: order 0.3s;
+}
+
+.cell {
+  aspect-ratio: 1;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border-radius: 8px;
+  font-weight: 700;
+  cursor: pointer;
+  user-select: none;
+  position: relative;
+  font-size: clamp(0.7rem, 3vw, 1rem);
+  border: 2px solid transparent;
+}
+
+.cell.marcada {
+  background: var(--accent-dim);
+  color: #eafff3;
+  border-color: var(--accent);
+}
+
+.cell.free {
+  background: #3d4f6a;
+  cursor: default;
+  font-size: 0.65rem;
+  color: var(--warn);
+}
+
+.cell:not(.marcada):not(.free):hover {
+  border-color: var(--muted);
+}
+
+/* Fumaça em células específicas */
+.cell .smoke {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 10, 15, 0.88);
+  border-radius: 6px;
+  display: grid;
+  place-items: center;
+  font-size: 0.55rem;
+  color: #666;
+  pointer-events: none;
+  animation: smoke-drift 2s ease-in-out infinite;
+}
+
+@keyframes smoke-drift {
+  0%,
+  100% {
+    opacity: 0.9;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+/* Camada de gelo na cartela inteira */
+.overlay-gelo {
+  position: absolute;
+  inset: 0;
+  background: rgba(180, 220, 255, 0.45);
+  backdrop-filter: blur(2px);
+  border-radius: var(--radius);
+  display: grid;
+  place-items: center;
+  font-weight: 800;
+  font-size: 1.2rem;
+  color: #1a4d6e;
+  pointer-events: all;
+  cursor: not-allowed;
+  z-index: 5;
+  animation: gelo-shimmer 1.5s linear infinite;
+}
+
+@keyframes gelo-shimmer {
+  0%,
+  100% {
+    box-shadow: inset 0 0 40px rgba(255, 255, 255, 0.3);
+  }
+  50% {
+    box-shadow: inset 0 0 60px rgba(255, 255, 255, 0.55);
+  }
+}
+
+.aviso-poder {
+  width: 100%;
+  max-width: 380px;
+  padding: 0.75rem 1rem;
+  background: var(--danger);
+  color: #fff;
+  border-radius: 8px;
+  text-align: center;
+  font-weight: 600;
+  animation: slide-in 0.35s ease;
+}
+
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+}
+
+/* ===== Poderes ===== */
+.poderes {
+  width: 100%;
+  max-width: 380px;
+}
+
+.poderes h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1rem;
+}
+
+.painel-poderes {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.carta-poder {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.65rem 0.85rem;
+  background: var(--surface-2);
+  border-radius: 8px;
+  border: 1px solid transparent;
+  cursor: pointer;
+  text-align: left;
+  color: inherit;
+  font: inherit;
+}
+
+.carta-poder:hover {
+  border-color: var(--accent);
+}
+
+.carta-poder strong {
+  color: var(--warn);
+}
+
+.carta-poder small {
+  color: var(--muted);
+}
+
+/* ===== Modais ===== */
+.modal {
+  border: none;
+  border-radius: var(--radius);
+  padding: 1.5rem;
+  background: var(--surface);
+  color: var(--text);
+  max-width: 360px;
+}
+
+.modal::backdrop {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.lista-alvos {
+  list-style: none;
+  padding: 0;
+}
+
+.lista-alvos li {
+  margin: 0.5rem 0;
+}
+
+.lista-alvos button {
+  width: 100%;
+  text-align: left;
+}
+
+.modal-vitoria h2 {
+  color: var(--bingo);
+  text-align: center;
+}
+
+.acoes-jogo {
+  margin-top: 0.5rem;
+}

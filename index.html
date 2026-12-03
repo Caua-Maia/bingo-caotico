@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Bingo Caótico</title>
+    <link rel="stylesheet" href="css/styles.css" />
+  </head>
+  <body>
+    <!-- ===== Lobby ===== -->
+    <section id="screen-lobby" class="screen active">
+      <header class="hero">
+        <h1>Bingo Caótico</h1>
+        <p class="tagline">Multiplayer com poderes — hospede no GitHub Pages + Firebase</p>
+      </header>
+
+      <form id="form-lobby" class="card lobby-card" autocomplete="off">
+        <label>
+          Seu nome
+          <input
+            id="input-nome"
+            type="text"
+            maxlength="24"
+            placeholder="Ex: Ana"
+            required
+          />
+        </label>
+        <label>
+          Código da sala
+          <input
+            id="input-sala"
+            type="text"
+            maxlength="16"
+            placeholder="Ex: TURMA"
+            pattern="[A-Za-z0-9]+"
+            required
+          />
+        </label>
+        <div class="lobby-actions">
+          <button type="button" id="btn-criar-sala" class="btn primary">
+            Criar Sala
+          </button>
+          <button type="button" id="btn-entrar-sala" class="btn secondary">
+            Entrar na Sala
+          </button>
+        </div>
+        <p id="lobby-erro" class="erro" hidden></p>
+        <p class="hint">
+          Configure <code>js/config.js</code> com seu projeto Firebase antes de jogar.
+        </p>
+      </form>
+    </section>
+
+    <!-- ===== Jogo ===== -->
+    <section id="screen-jogo" class="screen" hidden>
+      <header class="top-bar">
+        <div class="sala-info">
+          <span class="badge">Sala: <strong id="label-sala"></strong></span>
+          <span id="label-host" class="muted"></span>
+        </div>
+        <div class="sorteio-panel">
+          <span class="ultimo-numero"
+            >Último: <strong id="label-ultimo-numero">—</strong></span
+          >
+          <div id="bolas-sorteadas" class="bolas" aria-label="Números sorteados"></div>
+        </div>
+        <div class="host-controls" id="host-controls" hidden>
+          <button type="button" id="btn-sortear" class="btn primary">
+            Sortear Número
+          </button>
+          <label class="toggle">
+            <input type="checkbox" id="toggle-auto" />
+            Auto (5s)
+          </label>
+        </div>
+      </header>
+
+      <div class="layout-jogo">
+        <aside class="sidebar">
+          <h2>Jogadores</h2>
+          <ul id="lista-jogadores" class="lista-jogadores"></ul>
+        </aside>
+
+        <main class="area-cartela">
+          <h2 class="sr-only">Sua cartela</h2>
+          <div id="aviso-poder" class="aviso-poder" hidden></div>
+          <div id="cartela-wrapper" class="cartela-wrapper">
+            <div id="cartela-grid" class="cartela" role="grid"></div>
+            <div id="overlay-gelo" class="overlay-gelo" hidden aria-hidden="true">
+              <span>❄ Congelado</span>
+            </div>
+          </div>
+          <div class="acoes-jogo">
+            <button type="button" id="btn-bingo" class="btn bingo">
+              BINGO!
+            </button>
+          </div>
+
+          <section class="poderes" aria-labelledby="titulo-poderes">
+            <h3 id="titulo-poderes">Cartas de Poder</h3>
+            <div id="painel-poderes" class="painel-poderes"></div>
+          </section>
+        </main>
+      </div>
+    </section>
+
+    <!-- Modal: escolher alvo ao usar carta de ataque -->
+    <dialog id="modal-alvo" class="modal">
+      <h3>Escolha o alvo</h3>
+      <p id="modal-alvo-carta" class="muted"></p>
+      <ul id="lista-alvos" class="lista-alvos"></ul>
+      <form method="dialog">
+        <button type="submit" class="btn secondary">Cancelar</button>
+      </form>
+    </dialog>
+
+    <!-- Modal: vitória -->
+    <dialog id="modal-vitoria" class="modal modal-vitoria">
+      <h2 id="titulo-vitoria">BINGO!</h2>
+      <p id="texto-vitoria"></p>
+      <form method="dialog">
+        <button type="submit" class="btn primary">Fechar</button>
+      </form>
+    </dialog>
+
+    <script type="module" src="js/app.js"></script>
+  </body>
+</html>
