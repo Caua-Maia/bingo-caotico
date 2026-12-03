@@ -2,7 +2,7 @@
  * Bingo Caótico — UI, Supabase Realtime e cartas de poder.
  */
 
-import { createClient } from "https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.8/+esm";
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.49.8";
 import {
   supabaseUrl,
   supabaseAnonKey,
@@ -12,7 +12,7 @@ import {
   POWER_DESCRIPTIONS,
   POWER_DURATIONS,
   POWER_CARD_TYPES,
-} from "./config.js?v=5";
+} from "./config.js?v=6";
 
 import {
   generateCard,
@@ -29,7 +29,7 @@ import {
   shuffledCellOrder,
   GRID_SIZE,
   FREE,
-} from "./game-logic.js?v=4";
+} from "./game-logic.js?v=6";
 
 // ---------- Supabase ----------
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
@@ -55,6 +55,10 @@ let drawnSet = new Set();
 let drawnList = [];
 
 let autoDrawTimer = null;
+/** Evita loop: syncFaltam dispara Realtime → recarregarSala → syncFaltam. */
+let lastFaltamEnviado = null;
+let recarregandoSala = false;
+let recarregarPendente = false;
 /** @type {import('@supabase/supabase-js').RealtimeChannel|null} */
 let roomChannel = null;
 let effectTickTimer = null;
@@ -206,7 +210,8 @@ function applySalaData(data) {
 
   toggleAuto.checked = !!data.autoDraw;
   gerenciarAutoDraw(data.autoDraw);
-  syncFaltam();
+  // Só envia faltam se o valor mudou (senão vira loop de fetch).
+  syncFaltam(false);
 }
 
 // ---------- Lobby ----------
@@ -365,8 +370,23 @@ btnEntrar.addEventListener("click", () => entrarSala());
 // ---------- Sincronização da sala (Realtime) ----------
 async function recarregarSala() {
   if (!roomCode) return;
-  const { room, players } = await fetchSalaCompleta(roomCode);
-  applySalaData(mergeRoomState(room, players));
+  if (recarregandoSala) {
+    recarregarPendente = true;
+    return;
+  }
+  recarregandoSala = true;
+  try {
+    const { room, players } = await fetchSalaCompleta(roomCode);
+    applySalaData(mergeRoomState(room, players));
+  } catch (err) {
+    console.warn("Falha ao atualizar a sala:", err?.message || err);
+  } finally {
+    recarregandoSala = false;
+    if (recarregarPendente) {
+      recarregarPendente = false;
+      recarregarSala();
+    }
+  }
 }
 
 function escutarSala() {
@@ -448,14 +468,17 @@ function renderListaJogadores(players) {
   }
 }
 
-async function syncFaltam() {
+async function syncFaltam(force = true) {
   if (!roomCode || !playerId || !card) return;
   const f = minNumbersToWin(card, marks, drawnSet);
-  await supabase
+  if (!force && lastFaltamEnviado === f) return;
+  lastFaltamEnviado = f;
+  const { error } = await supabase
     .from("bingo_players")
     .update({ faltam: f })
     .eq("room_code", roomCode)
     .eq("player_id", playerId);
+  if (error) console.warn("syncFaltam:", error.message);
 }
 
 // ---------- Cartela ----------
@@ -682,6 +705,8 @@ async function consumirCarta(index) {
 
 // ---------- Efeitos visuais ----------
 let currentEffects = {};
+/** @type {object|null} */
+let currentAlert = null;
 
 function aplicarEfeitosRemotos(me) {
   if (!me) {
@@ -692,6 +717,7 @@ function aplicarEfeitosRemotos(me) {
   }
 
   const effects = me.effects || {};
+  currentAlert = me.alert || null;
   const now = Date.now();
 
   if (me.alert && me.alert.expiraEm > now) {
@@ -774,22 +800,19 @@ function avisoRapido(texto, ms) {
 
 function iniciarTickerEfeitos() {
   if (effectTickTimer) clearInterval(effectTickTimer);
-  effectTickTimer = setInterval(() => limparEfeitosExpirados(), 500);
+  effectTickTimer = setInterval(() => {
+    aplicarEfeitosRemotos({
+      effects: currentEffects,
+      alert: currentAlert,
+    });
+    limparEfeitosExpirados();
+  }, 1000);
 }
 
 async function limparEfeitosExpirados() {
   if (!roomCode || !playerId) return;
-  const { data: me } = await supabase
-    .from("bingo_players")
-    .select("effects, alert")
-    .eq("room_code", roomCode)
-    .eq("player_id", playerId)
-    .maybeSingle();
-
-  if (!me?.effects) return;
-
   const now = Date.now();
-  const effects = { ...(me.effects || {}) };
+  const effects = { ...(currentEffects || {}) };
   let changed = false;
 
   for (const [tipo, eff] of Object.entries(effects)) {
@@ -799,18 +822,22 @@ async function limparEfeitosExpirados() {
     }
   }
 
-  /** @type {object|null|undefined} */
-  let alert = me.alert;
+  let alert = currentAlert;
   if (alert?.expiraEm && alert.expiraEm <= now) {
     alert = null;
     changed = true;
   }
 
-  if (changed) {
-    await supabase
-      .from("bingo_players")
-      .update({ effects, alert })
-      .eq("room_code", roomCode)
-      .eq("player_id", playerId);
-  }
+  if (!changed) return;
+
+  currentEffects = effects;
+  currentAlert = alert;
+  aplicarEfeitosRemotos({ effects, alert });
+
+  const { error } = await supabase
+    .from("bingo_players")
+    .update({ effects, alert })
+    .eq("room_code", roomCode)
+    .eq("player_id", playerId);
+  if (error) console.warn("limpar efeitos:", error.message);
 }
