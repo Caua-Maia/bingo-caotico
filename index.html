@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate" />
     <title>Bingo Caótico</title>
-    <link rel="stylesheet" href="css/styles.css?v=7" />
+    <link rel="stylesheet" href="css/styles.css?v=8" />
     <link rel="icon" href="data:," />
   </head>
   <body>
@@ -59,6 +59,7 @@
         <div class="sala-info">
           <span class="badge">Sala: <strong id="label-sala"></strong></span>
           <span id="label-host" class="muted"></span>
+          <span id="label-fase" class="fase">Fase: Linha</span>
         </div>
         <div class="sorteio-panel">
           <span class="ultimo-numero"
@@ -94,8 +95,9 @@
           </div>
           <div class="acoes-jogo">
             <button type="button" id="btn-bingo" class="btn bingo">
-              BINGO!
+              LINHA!
             </button>
+            <p id="dica-fase" class="hint">1º: feche uma linha horizontal. 2º: feche a cartela toda.</p>
           </div>
 
           <section class="poderes" aria-labelledby="titulo-poderes">
@@ -125,6 +127,6 @@
       </form>
     </dialog>
 
-    <script type="module" src="js/app.js?v=7"></script>
+    <script type="module" src="js/app.js?v=8"></script>
   </body>
 </html>

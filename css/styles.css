@@ -283,6 +283,23 @@ input[type="text"] {
   color: var(--muted);
 }
 
+.fase {
+  display: inline-block;
+  margin-top: 0.35rem;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--warn);
+}
+
+.badge-premio {
+  font-size: 0.65rem;
+  padding: 0.15rem 0.4rem;
+  border-radius: 4px;
+  font-weight: 800;
+  background: var(--accent-dim);
+  color: #eafff3;
+}
+
 /* ===== Cartela 5×5 ===== */
 .area-cartela {
   display: flex;

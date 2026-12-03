@@ -91,53 +91,51 @@ export function getWinningLines() {
   return lines;
 }
 
-const WIN_LINES = getWinningLines();
-
 /**
- * Célula conta como completa se FREE ou (marcada e valor em sorteados).
+ * Célula válida: FREE, ou marcada E o número já foi sorteado.
+ * Número marcado que não está em sorteados NÃO conta (anti-bingo falso).
  */
-function cellComplete(value, marks, key, drawnSet) {
+export function cellComplete(value, marks, key, drawnSet) {
   if (value === FREE) return true;
   if (!marks[key]) return false;
   return drawnSet.has(String(value));
 }
 
-/**
- * Quantos números faltam marcar (com sorteio válido) para completar a melhor linha/col/diag.
- * FREE não conta como falta.
- */
-export function minNumbersToWin(card, marks, drawnSet) {
-  let best = GRID_SIZE;
-  for (const line of WIN_LINES) {
-    let missing = 0;
-    for (const { row, col } of line) {
-      const value = card[row][col];
-      const key = cellKey(row, col);
-      if (value === FREE) continue;
-      if (!cellComplete(value, marks, key, drawnSet)) missing++;
-    }
-    best = Math.min(best, missing);
-  }
-  return best;
+function lineIsComplete(line, card, marks, drawnSet) {
+  return line.every(({ row, col }) =>
+    cellComplete(card[row][col], marks, cellKey(row, col), drawnSet)
+  );
 }
 
 /**
- * Verifica se há linha, coluna ou diagonal completa.
+ * Primeiro prêmio: uma LINHA HORIZONTAL inteira (5 casas válidas).
+ * Coluna e diagonal não valem nesta fase.
  */
-export function hasBingo(card, marks, drawnSet) {
-  for (const line of WIN_LINES) {
-    let ok = true;
-    for (const { row, col } of line) {
-      const value = card[row][col];
-      const key = cellKey(row, col);
-      if (!cellComplete(value, marks, key, drawnSet)) {
-        ok = false;
-        break;
-      }
-    }
-    if (ok) return true;
+export function hasCompleteRow(card, marks, drawnSet) {
+  for (let r = 0; r < GRID_SIZE; r++) {
+    const line = Array.from({ length: GRID_SIZE }, (_, c) => ({ row: r, col: c }));
+    if (lineIsComplete(line, card, marks, drawnSet)) return true;
   }
   return false;
+}
+
+/**
+ * Segundo prêmio: cartela cheia (todas as 25 casas válidas).
+ */
+export function hasFullCard(card, marks, drawnSet) {
+  for (let r = 0; r < GRID_SIZE; r++) {
+    for (let c = 0; c < GRID_SIZE; c++) {
+      if (!cellComplete(card[r][c], marks, cellKey(r, c), drawnSet)) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+/** @deprecated use hasCompleteRow / hasFullCard */
+export function hasBingo(card, marks, drawnSet) {
+  return hasCompleteRow(card, marks, drawnSet);
 }
 
 /**

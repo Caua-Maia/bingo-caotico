@@ -12,15 +12,15 @@ import {
   POWER_DESCRIPTIONS,
   POWER_DURATIONS,
   POWER_CARD_TYPES,
-} from "./config.js?v=7";
+} from "./config.js?v=8";
 
 import {
   generateCard,
   initialMarks,
   cellKey,
   canMarkCell,
-  hasBingo,
-  minNumbersToWin,
+  hasCompleteRow,
+  hasFullCard,
   drawNextNumber,
   randomStartingPowerCards,
   randomSmokeCells,
@@ -29,7 +29,7 @@ import {
   shuffledCellOrder,
   GRID_SIZE,
   FREE,
-} from "./game-logic.js?v=7";
+} from "./game-logic.js?v=8";
 
 // ---------- Supabase ----------
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
@@ -55,8 +55,9 @@ let drawnSet = new Set();
 let drawnList = [];
 
 let autoDrawTimer = null;
-/** Evita loop: syncFaltam dispara Realtime → recarregarSala → syncFaltam. */
-let lastFaltamEnviado = null;
+/** @type {{linha: object|null, cartela: object|null}} */
+let premios = { linha: null, cartela: null };
+let lastModalKey = "";
 let recarregandoSala = false;
 let recarregarTimer = null;
 let geloTimer = null;
@@ -86,6 +87,8 @@ const cartelaGrid = document.getElementById("cartela-grid");
 const overlayGelo = document.getElementById("overlay-gelo");
 const avisoPoder = document.getElementById("aviso-poder");
 const btnBingo = document.getElementById("btn-bingo");
+const labelFase = document.getElementById("label-fase");
+const dicaFase = document.getElementById("dica-fase");
 const painelPoderes = document.getElementById("painel-poderes");
 
 const modalAlvo = document.getElementById("modal-alvo");
@@ -143,7 +146,6 @@ function playersToMap(rows) {
   for (const row of rows || []) {
     map[row.player_id] = {
       name: row.name,
-      faltam: row.faltam,
       powerCards: row.power_cards || [],
       effects: row.effects || {},
       alert: row.alert || null,
@@ -153,13 +155,21 @@ function playersToMap(rows) {
 }
 
 /** Monta estado da sala no formato usado pela UI. */
+function parsePremios(winner) {
+  if (!winner) return { linha: null, cartela: null };
+  if (winner.linha || winner.cartela) {
+    return { linha: winner.linha || null, cartela: winner.cartela || null };
+  }
+  return { linha: null, cartela: null };
+}
+
 function mergeRoomState(room, playerRows) {
   if (!room) return null;
   const drawn = Array.isArray(room.drawn_numbers) ? room.drawn_numbers : [];
   return {
     hostId: room.host_id,
     autoDraw: room.auto_draw,
-    drawnNumbers: Object.fromEntries(drawn.map((n) => [String(n), true])),
+    drawnOrder: drawn.map((n) => Number(n)).filter((n) => !Number.isNaN(n)),
     winner: room.winner,
     players: playersToMap(playerRows),
   };
@@ -183,16 +193,13 @@ function applySalaData(data) {
   hostControls.hidden = !isHost;
   labelHost.textContent = isHost ? "Você é o host" : "Host na sala";
 
-  drawnList = data.drawnNumbers
-    ? Object.keys(data.drawnNumbers)
-        .map(Number)
-        .filter((n) => !Number.isNaN(n))
-        .sort((a, b) => a - b)
-    : [];
+  drawnList = Array.isArray(data.drawnOrder) ? data.drawnOrder : [];
   drawnSet = new Set(drawnList.map(String));
 
   renderBolSorteados();
+  premios = parsePremios(data.winner);
   renderListaJogadores(data.players || {});
+  atualizarFaseUI();
   const me = data.players?.[playerId];
   if (me?.powerCards) {
     powerCards = me.powerCards;
@@ -200,19 +207,10 @@ function applySalaData(data) {
   }
   aplicarEfeitosRemotos(me);
 
-  if (data.winner) {
-    tituloVitoria.textContent = "BINGO!";
-    textoVitoria.textContent =
-      data.winner.playerId === playerId
-        ? "Você venceu! 🎉"
-        : `${data.winner.name} venceu!`;
-    if (!modalVitoria.open) modalVitoria.showModal();
-  }
+  mostrarPremioSeNovo();
 
   toggleAuto.checked = !!data.autoDraw;
-  gerenciarAutoDraw(data.autoDraw);
-  // Só envia faltam se o valor mudou (senão vira loop de fetch).
-  syncFaltam(false);
+  gerenciarAutoDraw(data.autoDraw && !premios.cartela);
 }
 
 // ---------- Lobby ----------
@@ -272,7 +270,6 @@ async function criarSala() {
     room_code: sala,
     player_id: playerId,
     name: nome,
-    faltam: minNumbersToWin(card, marks, drawnSet),
     power_cards: powerCards,
     effects: {},
     alert: null,
@@ -329,7 +326,6 @@ async function entrarSala() {
       .from("bingo_players")
       .update({
         name: nome,
-        faltam: minNumbersToWin(card, marks, new Set(room.drawn_numbers?.map(String) || [])),
         power_cards: existing.power_cards?.length ? existing.power_cards : powerCards,
       })
       .eq("room_code", sala)
@@ -340,7 +336,6 @@ async function entrarSala() {
       room_code: sala,
       player_id: playerId,
       name: nome,
-      faltam: minNumbersToWin(card, marks, new Set(room.drawn_numbers?.map(String) || [])),
       power_cards: powerCards,
       effects: {},
       alert: null,
@@ -449,37 +444,65 @@ function renderListaJogadores(players) {
 
     const nome = document.createElement("span");
     nome.textContent = p.name || "Jogador";
-
-    const meta = document.createElement("span");
-    meta.className = "faltam";
-    const f = typeof p.faltam === "number" ? p.faltam : "?";
-    meta.textContent = `faltam: ${f}`;
-
     li.appendChild(nome);
-    li.appendChild(document.createTextNode(" "));
-    if (f === 1) {
+
+    if (premios.linha?.playerId === id) {
       const badge = document.createElement("span");
-      badge.className = "badge-por-uma";
-      badge.textContent = "POR UMA!";
+      badge.className = "badge-premio";
+      badge.textContent = "LINHA";
       li.appendChild(badge);
-      li.appendChild(document.createTextNode(" "));
     }
-    li.appendChild(meta);
+    if (premios.cartela?.playerId === id) {
+      const badge = document.createElement("span");
+      badge.className = "badge-premio";
+      badge.textContent = "CARTELA";
+      li.appendChild(badge);
+    }
     listaJogadores.appendChild(li);
   }
 }
 
-async function syncFaltam(force = true) {
-  if (!roomCode || !playerId || !card) return;
-  const f = minNumbersToWin(card, marks, drawnSet);
-  if (!force && lastFaltamEnviado === f) return;
-  lastFaltamEnviado = f;
-  const { error } = await supabase
-    .from("bingo_players")
-    .update({ faltam: f })
-    .eq("room_code", roomCode)
-    .eq("player_id", playerId);
-  if (error) console.warn("syncFaltam:", error.message);
+function atualizarFaseUI() {
+  if (premios.cartela) {
+    labelFase.textContent = `Cartela cheia: ${premios.cartela.name}`;
+    btnBingo.textContent = "FIM";
+    btnBingo.disabled = true;
+    dicaFase.textContent = "Jogo encerrado.";
+  } else if (premios.linha) {
+    labelFase.textContent = `Fase: Cartela cheia (linha: ${premios.linha.name})`;
+    btnBingo.textContent = "CARTELA CHEIA!";
+    btnBingo.disabled = false;
+    dicaFase.textContent = "Quem fechar a cartela inteira ganha o segundo prêmio.";
+  } else {
+    labelFase.textContent = "Fase: Linha";
+    btnBingo.textContent = "LINHA!";
+    btnBingo.disabled = false;
+    dicaFase.textContent = "1º: feche uma linha horizontal. 2º: feche a cartela toda.";
+  }
+}
+
+function mostrarPremioSeNovo() {
+  const key = `${premios.linha?.playerId || ""}|${premios.cartela?.playerId || ""}`;
+  if (!key.replace("|", "") || key === lastModalKey) return;
+  lastModalKey = key;
+
+  if (premios.cartela) {
+    tituloVitoria.textContent = "CARTELA CHEIA!";
+    textoVitoria.textContent =
+      premios.cartela.playerId === playerId
+        ? "Você fechou a cartela toda! 🎉"
+        : `${premios.cartela.name} fechou a cartela toda!`;
+    if (!modalVitoria.open) modalVitoria.showModal();
+    return;
+  }
+  if (premios.linha) {
+    tituloVitoria.textContent = "LINHA!";
+    textoVitoria.textContent =
+      premios.linha.playerId === playerId
+        ? "Você fechou uma linha! O jogo segue para cartela cheia."
+        : `${premios.linha.name} fechou uma linha. Agora vale cartela cheia!`;
+    if (!modalVitoria.open) modalVitoria.showModal();
+  }
 }
 
 // ---------- Cartela ----------
@@ -522,7 +545,6 @@ function onCellClick(row, col, value, key) {
   saveLocalState();
   renderCartela();
   reapplySmokeOverlays();
-  syncFaltam();
 }
 
 // ---------- Host: sorteio ----------
@@ -540,7 +562,7 @@ toggleAuto.addEventListener("change", async () => {
 });
 
 async function sortearUm() {
-  if (!isHost || !roomCode) return;
+  if (!isHost || !roomCode || premios.cartela) return;
   const { data: room } = await supabase
     .from("bingo_rooms")
     .select("drawn_numbers")
@@ -572,17 +594,41 @@ function gerenciarAutoDraw(ativo) {
   }
 }
 
-// ---------- BINGO ----------
+// ---------- BINGO (linha → cartela cheia) ----------
 btnBingo.addEventListener("click", async () => {
-  if (!hasBingo(card, marks, drawnSet)) {
-    avisoRapido("Ainda não há linha completa válida!", 2500);
+  const { data: room } = await supabase
+    .from("bingo_rooms")
+    .select("winner")
+    .eq("code", roomCode)
+    .single();
+  const atual = parsePremios(room?.winner);
+  const claim = { playerId, name: playerName, at: Date.now() };
+
+  if (!atual.linha) {
+    if (!hasCompleteRow(card, marks, drawnSet)) {
+      avisoRapido("Linha inválida: marque 5 casas da mesma fileira com números já sorteados.", 3500);
+      return;
+    }
+    await supabase
+      .from("bingo_rooms")
+      .update({ winner: { linha: claim, cartela: null } })
+      .eq("code", roomCode);
     return;
   }
+
+  if (atual.cartela) {
+    avisoRapido("O jogo já acabou.", 2000);
+    return;
+  }
+
+  if (!hasFullCard(card, marks, drawnSet)) {
+    avisoRapido("Cartela incompleta: todas as casas precisam estar marcadas com números sorteados.", 3500);
+    return;
+  }
+
   await supabase
     .from("bingo_rooms")
-    .update({
-      winner: { playerId, name: playerName, at: Date.now() },
-    })
+    .update({ winner: { linha: atual.linha, cartela: claim } })
     .eq("code", roomCode);
 });
 
@@ -611,7 +657,6 @@ async function usarPoder(tipo, index) {
     marks[alvo.key] = true;
     saveLocalState();
     renderCartela();
-    syncFaltam();
     await consumirCarta(index);
     avisoRapido("Ímã Dourado marcou " + alvo.value + "!", 2500);
     return;
