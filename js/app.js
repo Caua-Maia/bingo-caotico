@@ -12,7 +12,7 @@ import {
   POWER_DESCRIPTIONS,
   POWER_DURATIONS,
   POWER_CARD_TYPES,
-} from "./config.js?v=6";
+} from "./config.js?v=7";
 
 import {
   generateCard,
@@ -29,7 +29,7 @@ import {
   shuffledCellOrder,
   GRID_SIZE,
   FREE,
-} from "./game-logic.js?v=6";
+} from "./game-logic.js?v=7";
 
 // ---------- Supabase ----------
 const supabase = createClient(supabaseUrl, supabaseAnonKey);
@@ -58,7 +58,8 @@ let autoDrawTimer = null;
 /** Evita loop: syncFaltam dispara Realtime → recarregarSala → syncFaltam. */
 let lastFaltamEnviado = null;
 let recarregandoSala = false;
-let recarregarPendente = false;
+let recarregarTimer = null;
+let geloTimer = null;
 /** @type {import('@supabase/supabase-js').RealtimeChannel|null} */
 let roomChannel = null;
 let effectTickTimer = null;
@@ -368,12 +369,16 @@ btnCriar.addEventListener("click", () => criarSala());
 btnEntrar.addEventListener("click", () => entrarSala());
 
 // ---------- Sincronização da sala (Realtime) ----------
+function pedirRecarregarSala() {
+  if (recarregarTimer) return;
+  recarregarTimer = setTimeout(() => {
+    recarregarTimer = null;
+    recarregarSala();
+  }, 500);
+}
+
 async function recarregarSala() {
-  if (!roomCode) return;
-  if (recarregandoSala) {
-    recarregarPendente = true;
-    return;
-  }
+  if (!roomCode || recarregandoSala) return;
   recarregandoSala = true;
   try {
     const { room, players } = await fetchSalaCompleta(roomCode);
@@ -382,10 +387,6 @@ async function recarregarSala() {
     console.warn("Falha ao atualizar a sala:", err?.message || err);
   } finally {
     recarregandoSala = false;
-    if (recarregarPendente) {
-      recarregarPendente = false;
-      recarregarSala();
-    }
   }
 }
 
@@ -405,7 +406,7 @@ function escutarSala() {
         table: "bingo_rooms",
         filter: `code=eq.${roomCode}`,
       },
-      () => recarregarSala()
+      () => pedirRecarregarSala()
     )
     .on(
       "postgres_changes",
@@ -415,7 +416,7 @@ function escutarSala() {
         table: "bingo_players",
         filter: `room_code=eq.${roomCode}`,
       },
-      () => recarregarSala()
+      () => pedirRecarregarSala()
     )
     .subscribe();
 
@@ -515,7 +516,7 @@ function renderCartela() {
 }
 
 function onCellClick(row, col, value, key) {
-  if (overlayGelo.hidden === false) return;
+  if (overlayGelo.classList.contains("ativo")) return;
   if (!canMarkCell(value, marks, key, drawnSet)) return;
   marks[key] = true;
   saveLocalState();
@@ -708,9 +709,22 @@ let currentEffects = {};
 /** @type {object|null} */
 let currentAlert = null;
 
+function setGeloAtivo(ativo, duracaoMs = 0) {
+  overlayGelo.classList.toggle("ativo", ativo);
+  overlayGelo.hidden = !ativo;
+  overlayGelo.setAttribute("aria-hidden", ativo ? "false" : "true");
+  if (geloTimer) {
+    clearTimeout(geloTimer);
+    geloTimer = null;
+  }
+  if (ativo && duracaoMs > 0) {
+    geloTimer = setTimeout(() => setGeloAtivo(false), duracaoMs);
+  }
+}
+
 function aplicarEfeitosRemotos(me) {
   if (!me) {
-    overlayGelo.hidden = true;
+    setGeloAtivo(false);
     cartelaGrid.classList.remove("terremoto");
     clearSmoke();
     return;
@@ -728,7 +742,8 @@ function aplicarEfeitosRemotos(me) {
   }
 
   const gelo = effects["congelar-mouse"];
-  overlayGelo.hidden = !(gelo && gelo.expiraEm > now);
+  const geloAtivo = Boolean(gelo && Number(gelo.expiraEm) > now);
+  setGeloAtivo(geloAtivo, geloAtivo ? Number(gelo.expiraEm) - now : 0);
 
   const terr = effects.terremoto;
   if (terr && terr.expiraEm > now && Array.isArray(terr.ordem)) {
@@ -805,39 +820,5 @@ function iniciarTickerEfeitos() {
       effects: currentEffects,
       alert: currentAlert,
     });
-    limparEfeitosExpirados();
   }, 1000);
-}
-
-async function limparEfeitosExpirados() {
-  if (!roomCode || !playerId) return;
-  const now = Date.now();
-  const effects = { ...(currentEffects || {}) };
-  let changed = false;
-
-  for (const [tipo, eff] of Object.entries(effects)) {
-    if (eff?.expiraEm && eff.expiraEm <= now) {
-      delete effects[tipo];
-      changed = true;
-    }
-  }
-
-  let alert = currentAlert;
-  if (alert?.expiraEm && alert.expiraEm <= now) {
-    alert = null;
-    changed = true;
-  }
-
-  if (!changed) return;
-
-  currentEffects = effects;
-  currentAlert = alert;
-  aplicarEfeitosRemotos({ effects, alert });
-
-  const { error } = await supabase
-    .from("bingo_players")
-    .update({ effects, alert })
-    .eq("room_code", roomCode)
-    .eq("player_id", playerId);
-  if (error) console.warn("limpar efeitos:", error.message);
 }
