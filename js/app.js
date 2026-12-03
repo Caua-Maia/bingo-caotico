@@ -12,7 +12,7 @@ import {
   POWER_DESCRIPTIONS,
   POWER_DURATIONS,
   POWER_CARD_TYPES,
-} from "./config.js";
+} from "./config.js?v=4";
 
 import {
   generateCard,
@@ -29,7 +29,7 @@ import {
   shuffledCellOrder,
   GRID_SIZE,
   FREE,
-} from "./game-logic.js";
+} from "./game-logic.js?v=4";
 
 // ---------- Supabase ----------
 const supabase = createClient(supabaseUrl, supabaseAnonKey);

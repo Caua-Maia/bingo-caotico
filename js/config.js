@@ -12,6 +12,9 @@ export const supabaseUrl = "https://sncenrdjoxbbzvlxyrcj.supabase.co";
 export const supabaseAnonKey =
   "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNuY2VucmRqb3hiYnp2bHh5cmNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5NDQ4NjEsImV4cCI6MjEwNzUyMDg2MX0.K1sYHW0yhqemlCnf_QcmjIlWSiN9bTCRVT6WfCMLuqQ";
 
+/** Alias legado (evita quebra se algum módulo antigo ainda importar este nome). */
+export const supabasePublishableKey = supabaseAnonKey;
+
 /** Prefixo das chaves no localStorage (cartela + marcações). */
 export const STORAGE_PREFIX = "bingo-caotico";
 
