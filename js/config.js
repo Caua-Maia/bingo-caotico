@@ -1,19 +1,19 @@
 /**
- * Supabase (Realtime + Postgres) — credenciais do projeto web.
- * Dashboard: https://supabase.com/dashboard/project/_/settings/api
+ * Supabase — projeto DEDICADO ao Bingo Caótico (não misturar com outros apps).
+ * Dashboard: https://supabase.com/dashboard/project/ucfrduavyetakibzxccw
  */
 
-export const supabaseUrl = "https://sncenrdjoxbbzvlxyrcj.supabase.co";
+export const supabaseUrl = "https://ucfrduavyetakibzxccw.supabase.co";
 
-/**
- * Chave anon (JWT) — padrão para supabase-js no navegador.
- * A chave sb_publishable_* ainda não é aceita por todas as APIs; use esta.
- */
+/** Chave anon (JWT) para supabase-js no navegador. */
 export const supabaseAnonKey =
-  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InNuY2VucmRqb3hiYnp2bHh5cmNqIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTE5NDQ4NjEsImV4cCI6MjEwNzUyMDg2MX0.K1sYHW0yhqemlCnf_QcmjIlWSiN9bTCRVT6WfCMLuqQ";
+  "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InVjZnJkdWF2eWV0YWtpYnp4Y2N3Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTYzMDQ2NzksImV4cCI6MjExMTg4MDY3OX0.v-jhEvPWGzY1pE91kVMozgwisxF_XWfR_Kgdv0TSJaU";
 
-/** Alias legado (evita quebra se algum módulo antigo ainda importar este nome). */
+/** Alias legado. */
 export const supabasePublishableKey = supabaseAnonKey;
+
+/** ID do projeto (referência). */
+export const supabaseProjectRef = "ucfrduavyetakibzxccw";
 
 /** Prefixo das chaves no localStorage (cartela + marcações). */
 export const STORAGE_PREFIX = "bingo-caotico";

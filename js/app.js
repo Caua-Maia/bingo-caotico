@@ -12,7 +12,7 @@ import {
   POWER_DESCRIPTIONS,
   POWER_DURATIONS,
   POWER_CARD_TYPES,
-} from "./config.js?v=4";
+} from "./config.js?v=5";
 
 import {
   generateCard,

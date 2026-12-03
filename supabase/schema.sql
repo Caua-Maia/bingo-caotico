@@ -1,4 +1,5 @@
--- Bingo Caótico — executado no projeto Supabase via migration bingo_caotico_tables
+-- Bingo Caótico — projeto dedicado: ucfrduavyetakibzxccw (região sa-east-1)
+-- Não usar o projeto "Soluções, Ideias, IAs..." (sncenrdjoxbbzvlxyrcj).
 
 CREATE TABLE IF NOT EXISTS public.bingo_rooms (
   code text PRIMARY KEY CHECK (char_length(code) <= 16 AND code ~ '^[A-Z0-9]+$'),
